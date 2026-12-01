@@ -89,9 +89,9 @@ export function AppIcon({ name }: { name: string }) {
 export function AppBrand({ compact = false }: { compact?: boolean }) {
   return (
     <div className="brand">
-      <img src={logo} alt={tr("拾序 熊抱收納盒 Logo")} />
+      <img src={logo} alt={tr("Sorti 熊抱收納盒 Logo")} />
       <div>
-        <strong>拾序</strong>
+        <strong>Sorti</strong>
         {tr(!compact && <small>{tr("收納管理")}</small>)}
       </div>
     </div>
@@ -105,7 +105,7 @@ export function AppNavigation({
   go: (route: string) => void;
 }) {
   return (
-    <nav aria-label={tr("主要導覽")}>
+    <nav className="bottom-nav" aria-label={tr("主要導覽")}>
       {tr(primaryNavigation.map(item => (
         <button
           key={item.webRoute}

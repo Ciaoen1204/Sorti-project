@@ -135,57 +135,55 @@ const QuizScreen = ({ navigation }: any) => {
   const [showIntro, setShowIntro] = useState(true);
   const [showResult, setShowResult] = useState(false);
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [selectedOptionIdx, setSelectedOptionIdx] = useState<number | null>(
-    null,
-  );
-
-  const [visualScores, setVisualScores] = useState<any>({ 豐富: 0, 簡潔: 0 });
-  const [detailScores, setDetailScores] = useState<any>({ 簡易: 0, 詳盡: 0 });
+  const [answers, setAnswers] = useState<number[]>([]);
+  const [saving, setSaving] = useState(false);
 
   const handleSelectOption = (index: number) => {
-    setSelectedOptionIdx(index);
-
-    const currentScores = questions[currentIdx].options[index].scores;
-
-    setVisualScores((prev: any) => ({
-      ...prev,
-      [currentScores.visual]: prev[currentScores.visual] + 1,
-    }));
-    setDetailScores((prev: any) => ({
-      ...prev,
-      [currentScores.detail]: prev[currentScores.detail] + 1,
-    }));
-
-    setTimeout(() => {
-      if (currentIdx < questions.length - 1) {
-        setCurrentIdx(currentIdx + 1);
-        setSelectedOptionIdx(null);
-      } else {
-        setShowResult(true);
-      }
-    }, 200);
-  };
-
-  const goToPrev = () => {
-    if (currentIdx > 0) {
-      setCurrentIdx(currentIdx - 1);
-      setSelectedOptionIdx(null);
+    setAnswers(previous => {
+      const next = [...previous];
+      next[currentIdx] = index;
+      return next;
+    });
+    if (currentIdx < questions.length - 1) {
+      setCurrentIdx(currentIdx + 1);
+    } else {
+      setShowResult(true);
     }
   };
 
+  const goToPrev = () => {
+    if (showResult) {
+      setShowResult(false);
+    } else if (currentIdx > 0) {
+      setCurrentIdx(currentIdx - 1);
+    } else {
+      setShowIntro(true);
+    }
+  };
+
+  const previousButton = (
+    <TouchableOpacity
+      accessibilityRole="button"
+      disabled={saving}
+      style={[styles.navButton, { backgroundColor: theme.cardBg }]}
+      onPress={goToPrev}
+    >
+      <Text style={[styles.navButtonText, { color: theme.textMain }]}>上一頁</Text>
+    </TouchableOpacity>
+  );
+
   const getFinalResult = () => {
-    const finalVisual = Object.keys(visualScores).reduce((a, b) =>
-      visualScores[a] > visualScores[b] ? a : b,
-    );
-    const finalDetail = Object.keys(detailScores).reduce((a, b) =>
-      detailScores[a] > detailScores[b] ? a : b,
-    );
-
-    const totalV = visualScores['豐富'] + visualScores['簡潔'] || 1;
-    const totalD = detailScores['詳盡'] + detailScores['簡易'] || 1;
-
-    const vPercent = Math.round((visualScores[finalVisual] / totalV) * 100);
-    const dPercent = Math.round((detailScores[finalDetail] / totalD) * 100);
+    const total = answers.length;
+    const rich = answers.filter(
+      (answer, i) => questions[i].options[answer].scores.visual === '豐富',
+    ).length;
+    const detailed = answers.filter(
+      (answer, i) => questions[i].options[answer].scores.detail === '詳盡',
+    ).length;
+    const finalVisual = rich > total / 2 ? '豐富' : '簡潔';
+    const finalDetail = detailed > total / 2 ? '詳盡' : '簡易';
+    const vPercent = Math.round((Math.max(rich, total - rich) / total) * 100);
+    const dPercent = Math.round((Math.max(detailed, total - detailed) / total) * 100);
 
     return {
       key: `${finalVisual}_${finalDetail}`,
@@ -200,6 +198,7 @@ const QuizScreen = ({ navigation }: any) => {
     visualScore: number,
     detailScore: number,
   ) => {
+    setSaving(true);
     try {
       await AsyncStorage.setItem('user_magic_identity', identityName);
       const [visual, detail] = resultKey.split('_');
@@ -214,6 +213,7 @@ const QuizScreen = ({ navigation }: any) => {
       console.log('儲存魔法身分失敗', e);
     }
     navigation.navigate('Home');
+    setSaving(false);
   };
 
   const progressPercent = Math.round(
@@ -303,6 +303,7 @@ const QuizScreen = ({ navigation }: any) => {
       <SafeAreaView
         style={[styles.container, { backgroundColor: theme.background }]}
       >
+        <View style={styles.backRow}>{previousButton}</View>
         <ScrollView
           contentContainerStyle={styles.centerContent}
           showsVerticalScrollIndicator={false}
@@ -439,6 +440,7 @@ const QuizScreen = ({ navigation }: any) => {
 
           <TouchableOpacity
             style={[styles.primaryBtn, { backgroundColor: theme.primary }]}
+            disabled={saving}
             onPress={() =>
               handleCompleteQuiz(finalIdentity.name, key, vPercent, dPercent)
             }
@@ -457,6 +459,7 @@ const QuizScreen = ({ navigation }: any) => {
     <SafeAreaView
       style={[styles.container, { backgroundColor: theme.background }]}
     >
+      <View style={styles.backRow}>{previousButton}</View>
       {/* 頂部進度條與標題 */}
       <View style={styles.header}>
         <Text style={[styles.progressText, { color: theme.textSub }]}>
@@ -482,6 +485,7 @@ const QuizScreen = ({ navigation }: any) => {
       </View>
 
       <ScrollView
+        key={currentIdx}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
@@ -505,10 +509,12 @@ const QuizScreen = ({ navigation }: any) => {
 
             <View style={styles.optionsContainer}>
               {currentQuestion.options.map((opt, index) => {
-                const isSelected = selectedOptionIdx === index;
+                const isSelected = answers[currentIdx] === index;
                 return (
                   <TouchableOpacity
                     key={index}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
                     style={[
                       styles.optionButton,
                       {
@@ -547,23 +553,6 @@ const QuizScreen = ({ navigation }: any) => {
         </View>
       </ScrollView>
 
-      {/* 底部按鈕 */}
-      <View style={styles.footer}>
-        <TouchableOpacity
-          style={[
-            styles.navButton,
-            { backgroundColor: theme.cardBg },
-            currentIdx === 0 ? styles.hidden : styles.transparent,
-          ]}
-          onPress={goToPrev}
-          disabled={currentIdx === 0}
-        >
-          <Text style={[styles.navButtonText, { color: theme.textMain }]}>
-            上一關
-          </Text>
-        </TouchableOpacity>
-        <View style={styles.navPlaceholder} />
-      </View>
     </SafeAreaView>
   );
 };
@@ -705,17 +694,18 @@ const baseStyles = StyleSheet.create({
   optionText: { fontSize: 14, textAlign: 'left', lineHeight: 18 },
   selectedOptionText: { fontWeight: '600' },
 
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    width: '100%',
+  backRow: {
     paddingHorizontal: 20,
-    marginVertical: 8,
-    alignItems: 'center',
+    paddingTop: 8,
+    alignItems: 'flex-start',
   },
-  navButton: { paddingVertical: 8, paddingHorizontal: 18, borderRadius: 18 },
+  navButton: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    borderRadius: 18,
+  },
   navButtonText: { fontSize: 15, fontWeight: '600' },
-  navPlaceholder: { width: 80 },
 
   resultCard: {
     padding: 24,
@@ -787,8 +777,6 @@ const baseStyles = StyleSheet.create({
   },
 
   marginTop15: { marginTop: 15 },
-  hidden: { opacity: 0 },
-  transparent: { opacity: 1 },
 });
 
 export default QuizScreen;

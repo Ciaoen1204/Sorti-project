@@ -1,14 +1,15 @@
 import { LocalizedText as Text, LocalizedTouchableOpacity as TouchableOpacity } from "../components/LocalizedUI";
 import { useScreenStyles } from '../design/useScreenStyles';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Ionicons';
 import AdviceText from '../components/AdviceText';
+import OrganizationResultCard from '../components/OrganizationResultCard';
+import { saveOrganizationResult } from '../services/supabaseData';
 
 import { useTheme } from '../context/ThemeContext';
 import type { AiAnalysisHistoryRecord } from '../services/photoTempStore';
-import { AI_ANALYSIS_ROOM_IMAGE } from './aiAnalysisData';
 
 import { parseAdvice } from '../services/adviceSections';
 
@@ -17,6 +18,7 @@ const AIAnalysisHistoryDetailScreen = ({ navigation, route }: any) => {
   const styles = useScreenStyles(baseStyles, theme);
 
   const record = route?.params?.record as AiAnalysisHistoryRecord | undefined;
+  const [organizationResult, setOrganizationResult] = useState(record?.organizationResult);
 
   const parsedAdvice = useMemo(
     () => parseAdvice(record?.adviceText ?? ''),
@@ -91,13 +93,33 @@ const AIAnalysisHistoryDetailScreen = ({ navigation, route }: any) => {
         >
           <Text style={{ color: theme.primary }}>針對這些物品詢問 AI</Text>
         </TouchableOpacity>
-        <Image
-          source={{
-            uri: record.photoUri ?? AI_ANALYSIS_ROOM_IMAGE,
-          }}
-          style={styles.heroImage}
-          resizeMode="cover"
-        />
+        {!!record.photoUri && (
+          <>
+            <Text style={[styles.summaryTitle, { color: theme.textMain }]}>整理前</Text>
+            <Image
+              accessibilityLabel="整理前照片"
+              source={{ uri: record.photoUri }}
+              style={styles.heroImage}
+              resizeMode="contain"
+            />
+          </>
+        )}
+        {organizationResult && (
+          <View style={[styles.summaryCard, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
+            <Text style={[styles.summaryTitle, { color: theme.textMain }]}>整理後</Text>
+            {!!organizationResult.photoUri && (
+              <Image accessibilityLabel="整理後照片" source={{ uri: organizationResult.photoUri }} style={styles.heroImage} resizeMode="contain" />
+            )}
+            <Text style={[styles.summaryTitle, { color: theme.primary }]}>{organizationResult.score} / 100</Text>
+            <Text style={{ color: theme.textSub }}>{new Date(organizationResult.savedAt).toLocaleDateString()}</Text>
+            <Text style={{ color: theme.textMain }}>{organizationResult.feedback}</Text>
+          </View>
+        )}
+        {!!record.adviceText && !organizationResult && (
+          <OrganizationResultCard advice={record.adviceText} onSave={async (uri, assessment) => {
+            setOrganizationResult(await saveOrganizationResult(record.id, uri, assessment));
+          }} />
+        )}
 
         <View
           style={[

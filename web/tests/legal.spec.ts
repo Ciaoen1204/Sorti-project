@@ -279,7 +279,18 @@ test('server read failure remains gated with logout and public policies', async 
 test('a second device reads server acceptance and settings has contact without deletion menu',async({page,browser})=>{
  let accepted=true;await mock(page,()=>accepted,()=>true);await login(page);await expect(page.getByRole('heading',{name:'收納魔法學院'})).toBeVisible();
  await page.evaluate(()=>location.hash='settings');await expect(page.getByRole('link',{name:'服務條款',exact:true})).toBeVisible();await expect(page.getByRole('link',{name:'隱私權政策',exact:true})).toBeVisible();await expect(page.getByRole('link',{name:'聯絡我們',exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'加入 Android 主畫面'})).toBeVisible();await expect(page.getByRole('button',{name:'申請刪除帳號與資料',exact:true})).toHaveCount(0);
- const context=await browser.newContext();const second=await context.newPage();await mock(second,()=>accepted,()=>true);await login(second);await expect(second.getByRole('heading',{name:'收納魔法學院'})).toBeVisible();await expect(second.getByRole('heading',{name:'使用拾序前，請先確認'})).toHaveCount(0);await context.close();
+ const supportLinks = page.locator('.settings-links .legal-links');
+ await expect(supportLinks).toHaveCSS('position', 'static');
+ for (const [kind, name] of [['terms', '服務條款'], ['privacy', '隱私權政策']] as const) {
+   await supportLinks.getByRole('link', { name, exact: true }).click();
+   await expect(page.locator('.legal-page h1')).toHaveText(policies[kind].title + ' v1.1');
+   await expect(page.locator('.policy-review')).toHaveCount(0);
+   await page.locator('.legal-back').click();
+   await expect(supportLinks).toBeVisible();
+ }
+ const context=await browser.newContext();
+ await context.addInitScript(()=>localStorage.setItem('sorti-permission-intro-v1','done'));
+ const second=await context.newPage();await mock(second,()=>accepted,()=>true);await login(second);await expect(second.getByRole('heading',{name:'收納魔法學院'})).toBeVisible();await expect(second.getByRole('heading',{name:'使用拾序前，請先確認'})).toHaveCount(0);await context.close();
 });
 
 test('policy quick jump never auto-agrees and both document checks return to the original form',async({page})=>{

@@ -24,6 +24,11 @@ class DailyTaskFeedbackResponse(BaseModel):
     feedback: str = Field(min_length=1, max_length=300)
 
 
+class OrganizationResult(BaseModel):
+    score: int | None = Field(strict=True, ge=0, le=100)
+    feedback: str = Field(min_length=1, max_length=500)
+
+
 class SpacePoint(BaseModel):
     x: float = Field(ge=0, le=1, allow_inf_nan=False)
     y: float = Field(ge=0, le=1, allow_inf_nan=False)

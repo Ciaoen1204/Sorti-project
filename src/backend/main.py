@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from PIL import Image
 from datetime import date as Date
 from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,6 +27,8 @@ from rag_service import answer_question
 from space_analysis import analyze_space
 from schemas import ChatRequest, ChatResponse, DetectItemsResponse
 from schemas import DailyTaskRequest, DailyTaskResponse, DailyTaskFeedbackResponse
+from schemas import OrganizationResult
+from organization_result import assess_organization_result
 from daily_tasks import generate_daily_task, generate_task_feedback, taipei_today
 
 
@@ -134,6 +137,29 @@ async def daily_task_feedback(
     except Exception as error:
         print("Task feedback API 發生錯誤：", type(error).__name__)
         raise HTTPException(status_code=503, detail="暫時無法產生照片回饋，請保留照片並重試。") from error
+
+
+@app.post("/organization-result", response_model=OrganizationResult)
+async def organization_result(
+    image: UploadFile = File(...),
+    advice: str = Form(..., min_length=1, max_length=4000),
+    language: Literal["zh-TW", "en"] = Form("zh-TW"),
+) -> OrganizationResult:
+    if image.content_type not in {"image/jpeg", "image/png", "image/webp"}:
+        raise HTTPException(status_code=415, detail="請使用 JPEG、PNG 或 WebP 照片。")
+    limit = 7 * 1024 * 1024
+    content = await image.read(limit + 1)
+    if not content or len(content) > limit:
+        raise HTTPException(status_code=413, detail="照片不能為空且需小於 7 MB。")
+    try:
+        photo = await run_in_threadpool(prepare_image, content)
+    except (OSError, ValueError, Image.DecompressionBombError) as error:
+        raise HTTPException(status_code=422, detail="無法讀取照片，請重新拍攝或選擇其他照片。") from error
+    try:
+        return await run_in_threadpool(assess_organization_result, photo, advice, language)
+    except Exception as error:
+        print("Organization result API:", type(error).__name__)
+        raise HTTPException(status_code=503, detail="暫時無法評分，請保留照片並重試。") from error
 
 
 @app.post("/crop-items")

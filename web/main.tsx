@@ -22,7 +22,7 @@ import {
   marketRequestId,
   deliveryLabel,
 } from '../src/services/marketplaceOrder';
-import type { KnowledgeSource } from '../src/types/ai';
+import type { KnowledgeSource, OrganizationResult } from '../src/types/ai';
 import { PersonaDetails } from './PersonaDetails';
 import React, {
   useCallback,
@@ -482,6 +482,26 @@ function Quiz() {
     [result, setResult] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
+  const previousButton = (
+    <div className="row">
+      <Button
+        secondary
+        disabled={busy}
+        onClick={() => {
+          if (result) {
+            setError('');
+            setResult(false);
+          } else if (index > 0) {
+            setIndex(index - 1);
+          } else {
+            setIntro(true);
+          }
+        }}
+      >
+        {tr('上一頁')}
+      </Button>
+    </div>
+  );
   if (intro)
     return (
       <>
@@ -527,6 +547,7 @@ function Quiz() {
     return (
       <>
         <h1>{tr("魔法身分覺醒")}</h1>
+        {previousButton}
         <section className="card">
           <h2>{tr(identity.name)}</h2>
           <p>{tr(identity.vLabel)}</p>
@@ -546,6 +567,7 @@ function Quiz() {
   const question = quiz.questions[index];
   return (
     <>
+      {previousButton}
       <div className="row">
         <h1>{tr("試煉")}{tr(index + 1)}</h1>
         <span className="muted">{tr(index + 1)} / 7</span>
@@ -562,7 +584,8 @@ function Quiz() {
           {tr(question.options.map((option, i) => (
             <button
               key={option.text}
-              className="choice"
+              className={answers[index] === i ? 'choice selected' : 'choice'}
+              aria-pressed={answers[index] === i}
               onClick={() => {
                 const next = [...answers];
                 next[index] = i;
@@ -576,9 +599,6 @@ function Quiz() {
           )))}
         </div>
       </section>
-      {tr(index > 0 && (
-        <Button secondary onClick={() => setIndex(index - 1)}>{tr("上一關")}</Button>
-      ))}
     </>
   );
 }
@@ -680,6 +700,79 @@ function PhotoPicker({
     </div>
   );
 }
+function OrganizationResultCard({ advice, onSave, disabled = false }: {
+  advice: string;
+  onSave: (file: File, result: OrganizationResult) => Promise<void>;
+  disabled?: boolean;
+}) {
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [result, setResult] = useState<OrganizationResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit() {
+    if (!photo || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const form = new FormData();
+      form.set('image', photo);
+      form.set('advice', advice.slice(0, 4000));
+      form.set('language', getLanguage());
+      setResult(await api<OrganizationResult>('/organization-result', form));
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card organization-result" aria-label={tr('整理成果')}>
+      <h2>{tr('整理成果')}</h2>
+      <p>{tr('整理完成後，拍攝同一個區域，上傳給 Gemini 評分。')}</p>
+      <PhotoPicker
+        file={photo}
+        disabled={busy || saving || disabled}
+        onChange={file => {
+          setPhoto(file);
+          setResult(null);
+          setSaved(false);
+          setError('');
+        }}
+      />
+      <Button disabled={!photo || busy || disabled || !!result} onClick={submit}>
+        {tr(busy ? '評分中…' : '上傳並評分')}
+      </Button>
+      <ErrorMessage error={error} />
+      {result && (
+        <div className="feedback" aria-live="polite">
+          <h3>{tr('Gemini 整理評分')}</h3>
+          <p><strong>{result.score === null ? tr('照片暫無法評分') : `${result.score} / 100`}</strong></p>
+          <p>{result.feedback}</p>
+          {result.score !== null && (
+            <Button disabled={saving || saved || disabled} onClick={async () => {
+              if (!photo || saving || saved) return;
+              setSaving(true);
+              setError('');
+              try {
+                await onSave(photo, result);
+                setSaved(true);
+              } catch (reason) {
+                setError(errorText(reason));
+              } finally {
+                setSaving(false);
+              }
+            }}>{tr(saved ? '成果已儲存' : saving ? '儲存中…' : '儲存成果')}</Button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 type Task = {
   date: string;
   tasks: string[];
@@ -959,6 +1052,7 @@ function Analysis() {
   const [crops, setCrops] = useState<
     { name: string; category: string; photoUri: string }[]
   >([]);
+  const [historyId, setHistoryId] = useState<string>();
   function updateBoxes(boxes: NonNullable<Result['detection_boxes']>) {
     const groups = new Map<string, Item>();
     for (const box of boxes) {
@@ -982,6 +1076,7 @@ function Analysis() {
     setAdvice('');
     setAdviceNotice('');
     setSaved(false);
+    setHistoryId(undefined);
     setError('');
   }
   async function refreshCrops() {
@@ -1043,6 +1138,7 @@ function Analysis() {
     setBusy(true);
     setError('');
     setAdvice('');
+    setHistoryId(undefined);
     setAdviceNotice('');
     setGeneratingAdvice(true);
     try {
@@ -1067,6 +1163,7 @@ function Analysis() {
     setResult(null);
     setAdvice('');
     setSaved(false);
+    setHistoryId(undefined);
     setCrops([]);
     setAdviceNotice('');
     try {
@@ -1091,6 +1188,24 @@ function Analysis() {
       setError(errorText(e));
     } finally {
       setBusy(false);
+    }
+  }
+  async function saveHistoryOnly() {
+    if (historyId) return historyId;
+    if (!file || !result || !advice) throw Error('請先取得收納建議。');
+    const uri = URL.createObjectURL(file);
+    try {
+      const record = await data.saveRemoteAnalysis({
+        photoUri: uri,
+        detectedItems: result.detected_items,
+        adviceText: advice,
+        summary: `辨識 ${result.total_detections} 個物件`,
+        historyOnly: true,
+      });
+      setHistoryId(record.id);
+      return record.id;
+    } finally {
+      URL.revokeObjectURL(uri);
     }
   }
   async function save() {
@@ -1122,6 +1237,7 @@ function Analysis() {
       if (itemPhotos.length !== (result.detection_boxes?.length || 0))
         throw Error('裁切圖片數量不完整，請重新分析。');
       await data.saveRemoteAnalysis({
+        analysisId: historyId,
         itemPhotos,
         photoUri: uri,
         detectedItems: result.detected_items,
@@ -1174,6 +1290,7 @@ function Analysis() {
               setAdvice('');
               setAdviceNotice('');
               setSaved(false);
+              setHistoryId(undefined);
             }}
             placeholder={tr("例如：租屋不能鑽牆、常用物品要好拿、優先用現有櫃子")}
           />
@@ -1189,6 +1306,7 @@ function Analysis() {
             setResult(null);
             setAdvice('');
             setSaved(false);
+            setHistoryId(undefined);
             setCrops([]);
             setAdviceNotice('');
           }}
@@ -1269,16 +1387,34 @@ function Analysis() {
               </section>
               <AdviceContent text={advice} />
               {tr(adviceNotice && <p role="status">{tr(adviceNotice)}</p>)}
+              <Button secondary disabled={busy || !!historyId} onClick={async () => {
+                setBusy(true);
+                setError('');
+                try {
+                  await saveHistoryOnly();
+                } catch (reason) {
+                  setError(errorText(reason));
+                } finally {
+                  setBusy(false);
+                }
+              }}>{tr(historyId ? '已儲存建議' : '儲存建議')}</Button>
+              {historyId && <Button secondary onClick={() => to('history')}>{tr('查看整理紀錄')}</Button>}
+              <OrganizationResultCard key={advice} advice={advice} disabled={busy} onSave={async (photo, assessment) => {
+                setBusy(true);
+                const uri = URL.createObjectURL(photo);
+                try {
+                  const id = await saveHistoryOnly();
+                  await data.saveOrganizationResult(id, uri, assessment);
+                } finally {
+                  URL.revokeObjectURL(uri);
+                  setBusy(false);
+                }
+              }} />
             </>
           ))}
           {tr(result.detected_items.length > 0 && (
             <Button disabled={busy || saved} onClick={save}>
               {tr(saved ? '已匯入物品管理' : '裁切物品並匯入物品管理')}
-            </Button>
-          ))}
-          {tr(advice && result.detected_items.length === 0 && (
-            <Button disabled={busy || saved} onClick={save}>
-              {tr(saved ? '已儲存建議' : '儲存建議')}
             </Button>
           ))}
           <Button
@@ -1368,8 +1504,24 @@ function History() {
             {tr(record.summary || '空間分析')}
           </summary>
           {tr(record.photoUri && (
-            <img className="preview" src={record.photoUri} alt={tr("分析照片")} />
+            <figure className="crop-preview">
+              <img className="preview" src={record.photoUri} alt={tr('整理前照片')} />
+              <figcaption>{tr('整理前')}</figcaption>
+            </figure>
           ))}
+          {record.organizationResult && (
+            <section className="card">
+              <h3>{tr('整理成果')}</h3>
+              {record.organizationResult.photoUri && (
+                <figure className="crop-preview">
+                  <img className="preview" src={record.organizationResult.photoUri} alt={tr('整理後照片')} />
+                  <figcaption>{tr('整理後')}</figcaption>
+                </figure>
+              )}
+              <p><strong>{record.organizationResult.score} / 100</strong> · {new Date(record.organizationResult.savedAt).toLocaleDateString(getLanguage())}</p>
+              <p>{record.organizationResult.feedback}</p>
+            </section>
+          )}
           <h3>{tr("辨識到的物品")}</h3>
           {record.detectedItems.length ? (
             <ul>
@@ -1383,6 +1535,18 @@ function History() {
           )}
           <h3>{tr("收納建議")}</h3>
           <AdviceContent text={record.adviceText} />
+          {!!record.adviceText && !record.organizationResult && (
+            <OrganizationResultCard advice={record.adviceText} onSave={async (photo, assessment) => {
+              const uri = URL.createObjectURL(photo);
+              try {
+                const organizationResult = await data.saveOrganizationResult(record.id, uri, assessment);
+                if (organizationResult.photoUri === uri) organizationResult.photoUri = '';
+                result.setValue(records => records.map(item => item.id === record.id ? { ...item, organizationResult } : item));
+              } finally {
+                URL.revokeObjectURL(uri);
+              }
+            }} />
+          )}
           <Button secondary onClick={() => continueChat(record.detectedItems)}>{tr("針對這些物品詢問 AI")}</Button>
         </details>
       ))}

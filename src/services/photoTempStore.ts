@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ChatItem } from '../types/ai';
+import { supabase } from '../lib/supabase';
+import type { SavedOrganizationResult } from './supabaseData';
 import { assertTodayCheckIn } from './checkInDate';
 import {
   loadRemoteAnalyses,
@@ -20,6 +22,7 @@ export type AiAnalysisHistoryRecord = {
   detectedItems: ChatItem[];
   adviceText: string;
   summary: string;
+  organizationResult?: SavedOrganizationResult | null;
 };
 
 async function readJson<T>(key: string, fallback: T): Promise<T> {
@@ -102,13 +105,16 @@ export async function saveLatestAiCapture(photoUri: string): Promise<void> {
 export async function loadAiAnalysisHistory(): Promise<
   AiAnalysisHistoryRecord[]
 > {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) return [];
+  const key = `${AI_ANALYSIS_HISTORY_KEY}:${data.session.user.id}`;
   try {
     const remoteHistory = await loadRemoteAnalyses();
-    await writeJson(AI_ANALYSIS_HISTORY_KEY, remoteHistory);
+    await writeJson(key, remoteHistory);
     return remoteHistory;
   } catch {
     const history = await readJson<AiAnalysisHistoryRecord[]>(
-      AI_ANALYSIS_HISTORY_KEY,
+      key,
       [],
     );
     return [...history].sort((a, b) => b.createdAt - a.createdAt);
@@ -120,6 +126,7 @@ export async function saveAiAnalysisHistoryRecord(input: {
   photoUri: string | null;
   detectedItems: ChatItem[];
   adviceText: string;
+  analysisId?: string;
 }): Promise<AiAnalysisHistoryRecord> {
   const currentHistory = await loadAiAnalysisHistory();
   const summary = buildAnalysisSummary(input.detectedItems);
@@ -144,7 +151,12 @@ export async function saveAiAnalysisHistoryRecord(input: {
     throw error;
   }
 
-  const nextHistory = [nextRecord, ...currentHistory].slice(0, 20);
-  await writeJson(AI_ANALYSIS_HISTORY_KEY, nextHistory);
+  const existing = currentHistory.find(record => record.id === nextRecord.id);
+  nextRecord.organizationResult = existing?.organizationResult;
+  const nextHistory = [nextRecord, ...currentHistory.filter(record => record.id !== nextRecord.id)].slice(0, 20);
+  const { data } = await supabase.auth.getSession();
+  if (data.session) {
+    await writeJson(`${AI_ANALYSIS_HISTORY_KEY}:${data.session.user.id}`, nextHistory);
+  }
   return nextRecord;
 }

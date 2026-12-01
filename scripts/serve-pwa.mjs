@@ -19,6 +19,7 @@ const apiRoutes = new Map([
   ['/api/crop-items', '/crop-items'],
   ['/api/daily-task', '/daily-task'],
   ['/api/daily-task/feedback', '/daily-task/feedback'],
+  ['/api/organization-result', '/organization-result'],
 ]);
 const types = {
   '.html': 'text/html; charset=utf-8',

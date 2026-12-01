@@ -1,5 +1,10 @@
 export type AIRole = 'system' | 'user' | 'assistant';
 
+export type OrganizationResult = {
+  score: number | null;
+  feedback: string;
+};
+
 export type AIRequestMode = 'chat' | 'photo_analysis';
 
 export interface AIMessage {

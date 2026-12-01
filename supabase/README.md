@@ -18,6 +18,7 @@
 
 1. 開啟根目錄 `.env` 所指定專案的 **SQL Editor → New query**。
 2. 貼上 [setup-all.sql](setup-all.sql) 的**全部內容**並按 **Run**。這份檔案已包含照片空間，無須另外執行 storage-setup.sql。
+   接著套用[整理成果歷史 migration](migrations/20261202010000_analysis_organization_results.sql)，加入整理後照片與評分欄位。
 3. 最後結果應有 12 張表，`rowsecurity` 都為 `true`。
 4. 執行 [verify-all.sql](verify-all.sql) 檢查資料表、照片空間、結帳函式、外鍵與唯一條件。
 5. 回到最新版 PWA 測試測驗、打卡、分析、聊天、刊登、購物車與貨到付款。

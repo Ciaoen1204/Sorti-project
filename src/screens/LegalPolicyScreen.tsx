@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { usePolicyReview, setPolicyReviewed } from '../services/legalReview';
+import { setPolicyReviewed } from '../services/legalReview';
 import {
   ScrollView,
   View,
@@ -16,6 +16,7 @@ export default function LegalPolicyScreen({ route, navigation }: any) {
   const scroll = useRef<ScrollView>(null);
   const [readingChecked, setReadingChecked] = useState(false);
   const kind = route.params?.kind === 'privacy' ? 'privacy' : 'terms';
+  const requiresReview = route.params?.requiresReview === true;
   const jump = () => scroll.current?.scrollToEnd({ animated: true });
   const doc = policies[route.params?.kind === 'privacy' ? 'privacy' : 'terms'];
   return (
@@ -77,7 +78,7 @@ export default function LegalPolicyScreen({ route, navigation }: any) {
             )}
           </Text>
         ))}
-        <View
+        {requiresReview && <View
           style={{
             backgroundColor: theme.cardBg,
             padding: 18,
@@ -121,9 +122,9 @@ export default function LegalPolicyScreen({ route, navigation }: any) {
               確認並返回
             </Text>
           </TouchableOpacity>
-        </View>
+        </View>}
       </ScrollView>
-      <TouchableOpacity
+      {requiresReview && <TouchableOpacity
         accessibilityRole="button"
         onPress={jump}
         style={{
@@ -140,7 +141,7 @@ export default function LegalPolicyScreen({ route, navigation }: any) {
         }}
       >
         <Text style={{ color: theme.onPrimary,fontSize:17,fontWeight:'700' }}>滑到底部 ↓</Text>
-      </TouchableOpacity>
+      </TouchableOpacity>}
     </SafeAreaView>
   );
 }

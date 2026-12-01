@@ -31,7 +31,7 @@ test('installed app shell opens offline without caching private API data', async
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('heading', { name: '讓生活，回到喜歡的樣子' })).toBeVisible();
-  await expect(page.getByAltText('拾序 熊抱收納盒 Logo')).toBeVisible();
+  await expect(page.getByAltText('Sorti 熊抱收納盒 Logo')).toBeVisible();
 });
 
 test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('sorti-permission-intro-v1','done'));});

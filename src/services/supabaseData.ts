@@ -11,7 +11,7 @@ import type {
   TransactionAction,
 } from './marketplaceOrder';
 import { supabase, googleLoginEnabled } from '../lib/supabase';
-import type { ChatItem } from '../types/ai';
+import type { ChatItem, OrganizationResult } from '../types/ai';
 import { assertTodayCheckIn } from './checkInDate';
 import { normalizeStorageLocation } from './inventoryDetails';
 
@@ -247,25 +247,27 @@ export async function saveRemoteAnalysis(input: {
   adviceText: string;
   summary: string;
   itemPhotos?: { name: string; category: string; photoUri: string }[];
+  historyOnly?: boolean;
+  analysisId?: string;
 }): Promise<{ id: string; createdAt: number; photoUri: string }> {
   const expectedCount = input.detectedItems.reduce(
     (sum, item) => sum + (item.count ?? 0),
     0,
   );
   if (
-    expectedCount > 0 &&
+    !input.historyOnly && expectedCount > 0 &&
     (!input.itemPhotos?.length || input.itemPhotos.length !== expectedCount)
   )
     throw new Error('缺少完整的單件裁切照片，請重新分析再匯入。');
   const userId = await requireUserId();
-  const photoPath = input.photoUri
+  const photoPath = !input.analysisId && input.photoUri
     ? await uploadUserImage('analysis-photos', input.photoUri)
     : '';
   const totalDetections = input.detectedItems.reduce(
     (sum, item) => sum + (item.count ?? 0),
     0,
   );
-  const itemRows = input.itemPhotos?.length
+  const itemRows = input.historyOnly ? [] : input.itemPhotos?.length
     ? await Promise.all(
         input.itemPhotos.map(async item => ({
           name: item.name,
@@ -284,21 +286,25 @@ export async function saveRemoteAnalysis(input: {
         quantity: Math.max(1, item.count ?? 1),
         image_path: photoPath || null,
       }));
-  const { data: analysis, error } = await supabase
-    .from('ai_analyses')
-    .insert({
+  const analyses = supabase.from('ai_analyses');
+  const { data: analysis, error } = await (input.analysisId
+    ? analyses.select('id,created_at,photo_path,items(id)').eq('id', input.analysisId).eq('user_id', userId)
+    : analyses.insert({
       user_id: userId,
       photo_path: photoPath,
       total_detections: totalDetections,
       summary: input.summary,
       advice_text: input.adviceText,
       status: 'completed',
+      ...(input.historyOnly ? { detected_items_snapshot: input.detectedItems } : {}),
     })
-    .select('id,created_at')
+    .select('id,created_at,photo_path'))
     .single();
   if (error) throw error;
 
-  if (itemRows.length > 0) {
+  const hasImportedItems = 'items' in analysis &&
+    Array.isArray(analysis.items) && analysis.items.length > 0;
+  if (itemRows.length > 0 && !hasImportedItems) {
     const { error: itemsError } = await supabase.from('items').insert(
       itemRows.map(item => ({
         user_id: userId,
@@ -313,8 +319,58 @@ export async function saveRemoteAnalysis(input: {
   return {
     id: analysis.id,
     createdAt: new Date(analysis.created_at).getTime(),
-    photoUri: await getPrivateImageUrl('analysis-photos', photoPath),
+    photoUri: await getPrivateImageUrl('analysis-photos', analysis.photo_path ?? photoPath).catch(() => ''),
   };
+}
+
+export type SavedOrganizationResult = {
+  photoUri: string;
+  score: number;
+  feedback: string;
+  savedAt: number;
+};
+
+export async function saveOrganizationResult(
+  analysisId: string,
+  photoUri: string,
+  result: OrganizationResult,
+): Promise<SavedOrganizationResult> {
+  if (result.score === null) throw new Error('請先取得成果分數。');
+  const userId = await requireUserId();
+  const bucket = 'analysis-photos';
+  const { data: previous, error: readError } = await supabase.from('ai_analyses')
+    .select('result_photo_path')
+    .eq('id', analysisId)
+    .eq('user_id', userId)
+    .single();
+  if (readError) throw readError;
+  const path = await uploadUserImage(bucket, photoUri, `${userId}/organization-results`);
+  const savedAt = Date.now();
+  const update = supabase.from('ai_analyses').update({
+    result_photo_path: path,
+    result_score: result.score,
+    result_feedback: result.feedback,
+    result_at: new Date(savedAt).toISOString(),
+  }).eq('id', analysisId).eq('user_id', userId);
+  const { data: updated, error } = await (previous.result_photo_path
+    ? update.eq('result_photo_path', previous.result_photo_path)
+    : update.is('result_photo_path', null)
+  ).select('id').maybeSingle();
+  if (error) throw error;
+  if (!updated) {
+    await supabase.storage.from(bucket).remove([path]).catch(() => {});
+    throw new Error('這筆成果已在其他裝置更新，請重新開啟紀錄再試。');
+  }
+  if (previous.result_photo_path && previous.result_photo_path !== path) {
+    await supabase.storage.from(bucket).remove([previous.result_photo_path]).catch(() => {});
+  }
+  let signedUrl = '';
+  try {
+    signedUrl = await getPrivateImageUrl(bucket, path);
+  } catch {
+    // History can request a fresh signed URL if signing is temporarily unavailable.
+  }
+  return { photoUri: signedUrl || photoUri, score: result.score, feedback: result.feedback, savedAt };
 }
 
 export async function loadRemoteItems() {
@@ -346,7 +402,7 @@ export async function loadRemoteAnalyses() {
   const { data, error } = await supabase
     .from('ai_analyses')
     .select(
-      'id,photo_path,summary,advice_text,created_at,items(name,category,quantity)',
+      'id,photo_path,summary,advice_text,created_at,detected_items_snapshot,result_photo_path,result_score,result_feedback,result_at,items(name,category,quantity)',
     )
     .eq('user_id', userId)
     .eq('status', 'completed')
@@ -361,13 +417,22 @@ export async function loadRemoteAnalyses() {
       photoUri: row.photo_path
         ? await getPrivateImageUrl('analysis-photos', row.photo_path)
         : null,
-      detectedItems: (row.items ?? []).map((item: any) => ({
+      detectedItems: (row.detected_items_snapshot as ChatItem[] | null) ?? (row.items ?? []).map((item: any) => ({
         name: item.name,
         category: item.category,
         count: item.quantity,
       })),
       adviceText: row.advice_text ?? '',
       summary: row.summary ?? '',
+      organizationResult: row.result_photo_path && row.result_at &&
+        typeof row.result_score === 'number' && typeof row.result_feedback === 'string'
+        ? {
+            photoUri: await getPrivateImageUrl('analysis-photos', row.result_photo_path).catch(() => ''),
+            score: row.result_score,
+            feedback: row.result_feedback,
+            savedAt: new Date(row.result_at).getTime(),
+          }
+        : null,
     })),
   );
 }

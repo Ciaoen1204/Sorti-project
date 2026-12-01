@@ -9,10 +9,10 @@ export default function SortiBrand({ compact = false }: { compact?: boolean }) {
   const { theme } = useSortiTheme();
   const styles = useScreenStyles(baseStyles, theme);
   return (
-    <View style={styles.row} accessibilityLabel="拾序 收納生活">
-      <BearMark size={44} label="拾序 熊抱收納盒 Logo"/>
+    <View style={styles.row} accessibilityLabel="Sorti 收納生活">
+      <BearMark size={44} label="Sorti 熊抱收納盒 Logo"/>
       <View>
-        <Text style={[styles.name, { color: theme.textMain }]}>拾序</Text>
+        <Text style={[styles.name, { color: theme.textMain }]}>Sorti</Text>
         {!compact && (
           <Text style={[styles.caption, { color: theme.textSub }]}>
             收納管理

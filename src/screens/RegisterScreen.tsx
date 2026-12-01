@@ -334,7 +334,7 @@ const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
             {googleBusy ? '處理中…' : '使用 Google 帳號註冊'}
           </Text>
         </TouchableOpacity>
-        <LegalChecks {...{adult,setAdult,agreed,setAgreed}} open={kind=>navigation.navigate('LegalPolicy',{kind})}/>
+        <LegalChecks {...{adult,setAdult,agreed,setAgreed}} open={kind=>navigation.navigate('LegalPolicy',{kind,requiresReview:true})}/>
         <TouchableOpacity
           accessibilityRole="button"
           onPress={() => navigation.navigate('Login')}

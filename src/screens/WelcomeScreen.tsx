@@ -18,9 +18,9 @@ export default function WelcomeScreen({
             source={require('../assets/images/sorti-logo.png')}
             style={styles.logo}
             resizeMode="contain"
-            accessibilityLabel="拾序 熊抱收納盒 Logo"
+            accessibilityLabel="Sorti 熊抱收納盒 Logo"
           />
-          <Text style={[styles.brand, { color: theme.textMain }]}>拾序</Text>
+          <Text style={[styles.brand, { color: theme.textMain }]}>Sorti</Text>
           <Text style={{fontSize:20,color:theme.textSub,marginTop:-10}}>收納管理</Text>
           <Text style={[styles.title, { color: theme.textMain }]}>
             讓生活，回到喜歡的樣子

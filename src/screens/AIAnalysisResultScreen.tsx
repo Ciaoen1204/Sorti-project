@@ -791,30 +791,15 @@ const AIAnalysisResultScreen = ({ navigation, route }: any) => {
             </View>
           </View>
 
-          <View style={[styles.sectionHeader, { borderColor: theme.border }]}>
-            <Text style={[styles.sectionTitle, { color: theme.textMain }]}>
-              物品統整
-            </Text>
-            <TouchableOpacity
-              style={[
-                styles.sectionAddButton,
-                { backgroundColor: theme.primary },
-              ]}
-              onPress={startAddDraft}
-            >
-              <Text style={styles.sectionAddButtonText}>新增物品</Text>
-            </TouchableOpacity>
-          </View>
-
-          {isAddMode && draftRect ? (
+          {isAddMode ? (
             <View
               style={[
                 styles.draftActionBar,
                 { borderColor: theme.border, backgroundColor: theme.cardBg },
               ]}
             >
-              <Text style={[styles.draftActionText, { color: theme.textSub }]}>
-                先調整圖片上的框框，再按確定填寫詳細資訊。
+              <Text accessibilityLiveRegion="polite" style={[styles.draftActionText, { color: theme.textSub }]}>
+                拖曳照片上的框移動位置，拉動角落調整大小，再按「確定」填寫物品資料。
               </Text>
               <View style={styles.draftActionButtons}>
                 <TouchableOpacity
@@ -844,7 +829,26 @@ const AIAnalysisResultScreen = ({ navigation, route }: any) => {
                 </TouchableOpacity>
               </View>
             </View>
-          ) : null}
+          ) : (
+            <TouchableOpacity
+              accessibilityRole="button"
+              style={[
+                styles.manualBoxButton,
+                { backgroundColor: theme.cardBg, borderColor: theme.border },
+              ]}
+              onPress={startAddDraft}
+            >
+              <Text style={[styles.manualBoxButtonText, { color: theme.textMain }]}>
+                手動框選物品
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          <View style={[styles.sectionHeader, { borderColor: theme.border }]}>
+            <Text style={[styles.sectionTitle, { color: theme.textMain }]}>
+              物品統整
+            </Text>
+          </View>
 
           {displayCategories.length > 0 ? (
             <View
@@ -1306,15 +1310,17 @@ const baseStyles = StyleSheet.create({
     alignItems: 'center',
   },
   sectionTitle: { fontSize: 16, fontWeight: '800' },
-  sectionAddButton: {
-    minWidth: 90,
-    minHeight: 34,
-    borderRadius: 10,
+  manualBoxButton: {
+    marginHorizontal: 16,
+    marginTop: 10,
+    minHeight: 48,
+    borderWidth: 1,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
   },
-  sectionAddButtonText: { color: '#111', fontSize: 12, fontWeight: '800' },
+  manualBoxButtonText: { fontSize: 15, fontWeight: '700' },
   draftActionBar: {
     marginHorizontal: 16,
     marginTop: 10,

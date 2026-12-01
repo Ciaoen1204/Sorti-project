@@ -1,5 +1,5 @@
 {
-  "id": "/", "name": "拾序 收納管理", "short_name": "拾序",
+  "id": "/", "name": "Sorti", "short_name": "Sorti",
   "lang": "zh-Hant", "start_url": "/", "scope": "/", "display": "standalone",
   "background_color": "#F4F6F5", "theme_color": "#F4F6F5",
   "icons": [

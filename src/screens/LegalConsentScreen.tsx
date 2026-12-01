@@ -34,7 +34,7 @@ export default function LegalConsentScreen({ navigation, onAccepted }: any) {
         </Text>
         <LegalChecks
           {...{ adult, setAdult, agreed, setAgreed }}
-          open={kind => navigation.navigate('LegalPolicy', { kind })}
+          open={kind => navigation.navigate('LegalPolicy', { kind, requiresReview: true })}
         />
         <Text accessibilityRole="alert" style={{ color: theme.textMain }}>
           {error}

@@ -68,7 +68,7 @@ import type { AiAnalysisHistoryRecord } from './src/services/photoTempStore';
 import type { ChatItem } from './src/types/ai';
 
 export type RootStackParamList = {
-  LegalPolicy: {kind: 'terms' | 'privacy'};
+  LegalPolicy: {kind: 'terms' | 'privacy'; requiresReview?: boolean};
   LegalConsent: undefined;
   Contact: undefined;
   Welcome: undefined;

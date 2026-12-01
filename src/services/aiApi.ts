@@ -10,6 +10,7 @@ import type {
   ChatRequest,
   ChatResponse,
   DetectItemsResponse,
+  OrganizationResult,
 } from '../types/ai';
 
 const DEFAULT_BASE_URL =
@@ -253,4 +254,20 @@ export function getTaskPhotoFeedback(
   } as any);
   formData.append('language',getLanguage());
   return requestMultipart('/daily-task/feedback', formData, signal);
+}
+
+export function assessOrganizationPhoto(
+  photo: { uri: string; type?: string },
+  advice: string,
+  signal?: AbortSignal,
+): Promise<OrganizationResult> {
+  const form = new FormData();
+  form.append('image', {
+    uri: photo.uri,
+    name: 'organization-result',
+    type: photo.type || 'image/jpeg',
+  } as any);
+  form.append('advice', advice.slice(0, 4000));
+  form.append('language', getLanguage());
+  return requestMultipart('/organization-result', form, signal);
 }

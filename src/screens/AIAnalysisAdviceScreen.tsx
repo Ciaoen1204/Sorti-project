@@ -4,13 +4,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View, ImageBackground } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AdviceText from '../components/AdviceText';
+import OrganizationResultCard from '../components/OrganizationResultCard';
 import { parseAdvice } from '../services/adviceSections';
 import { declutterOverview } from '../services/declutterOverview';
 
 import { useTheme } from '../context/ThemeContext';
 import { AI_ANALYSIS_ROOM_IMAGE } from './aiAnalysisData';
 import SpaceAnalysisCard from '../components/SpaceAnalysisCard';
-import { loadStorageProfile } from '../services/supabaseData';
+import { loadStorageProfile, saveOrganizationResult, saveRemoteAnalysis } from '../services/supabaseData';
 import { askAiQuestion, cropItemsFromPhoto } from '../services/aiApi';
 import { saveAiAnalysisHistoryRecord } from '../services/photoTempStore';
 import type { ChatItem } from '../types/ai';
@@ -33,6 +34,8 @@ const AIAnalysisAdviceScreen = ({ navigation, route }: any) => {
   const [isLoadingAdvice, setIsLoadingAdvice] = useState(true);
   const [adviceError, setAdviceError] = useState('');
   const [isSavingHistory, setIsSavingHistory] = useState(false);
+  const [historyId, setHistoryId] = useState<string>();
+  const [imported, setImported] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -41,6 +44,8 @@ const AIAnalysisAdviceScreen = ({ navigation, route }: any) => {
       try {
         setIsLoadingAdvice(true);
         setAdviceError('');
+        setHistoryId(undefined);
+        setImported(false);
 
         // 前端只傳遞任務類型與辨識資料；完整輸出規則由後端 prompts.py 管理。
         const profile = await loadStorageProfile();
@@ -90,7 +95,20 @@ const AIAnalysisAdviceScreen = ({ navigation, route }: any) => {
   );
 
   const saveButtonOpacity =
-    isLoadingAdvice || !rawAdviceText || isSavingHistory ? 0.6 : 1;
+    isLoadingAdvice || !rawAdviceText || isSavingHistory || imported ? 0.6 : 1;
+
+  const saveHistoryOnly = async () => {
+    if (historyId) return historyId;
+    const record = await saveRemoteAnalysis({
+      photoUri: photoUri || null,
+      detectedItems,
+      adviceText: rawAdviceText,
+      summary: `辨識 ${detectedItems.reduce((total, item) => total + (item.count ?? 0), 0)} 個物件`,
+      historyOnly: true,
+    });
+    setHistoryId(record.id);
+    return record.id;
+  };
 
   const handleSaveAdvice = async () => {
     if (isLoadingAdvice || isSavingHistory || adviceError || !rawAdviceText) return;
@@ -102,12 +120,15 @@ const AIAnalysisAdviceScreen = ({ navigation, route }: any) => {
         photoUri && boxes?.length
           ? (await cropItemsFromPhoto(photoUri, boxes)).items
           : undefined;
-      await saveAiAnalysisHistoryRecord({
+      const record = await saveAiAnalysisHistoryRecord({
+        analysisId: historyId,
         itemPhotos,
         photoUri: previewUri,
         detectedItems,
         adviceText: rawAdviceText,
       });
+      setHistoryId(record.id);
+      setImported(true);
       Alert.alert(
         detectedItems.length ? '已匯入物品管理' : '已儲存建議',
         detectedItems.length
@@ -228,18 +249,52 @@ const AIAnalysisAdviceScreen = ({ navigation, route }: any) => {
           )}
         </View>
 
-        <TouchableOpacity
+        {!isLoadingAdvice && !!rawAdviceText && (
+          <>
+            <TouchableOpacity
+              style={[styles.importButton, { backgroundColor: theme.cardBg, borderWidth: 1, borderColor: theme.border }]}
+              disabled={!!historyId || isSavingHistory}
+              onPress={async () => {
+                setIsSavingHistory(true);
+                try {
+                  await saveHistoryOnly();
+                } catch (error) {
+                  Alert.alert('儲存失敗', error instanceof Error ? error.message : '無法儲存歷史紀錄，請稍後再試。');
+                } finally {
+                  setIsSavingHistory(false);
+                }
+              }}
+            >
+              <Text style={{ color: theme.textMain }}>{historyId ? '已儲存建議' : '儲存建議'}</Text>
+            </TouchableOpacity>
+            {historyId && (
+              <TouchableOpacity onPress={() => navigation.navigate('AIAnalysisHistory')}>
+                <Text style={{ color: theme.primary, padding: 12 }}>查看整理紀錄</Text>
+              </TouchableOpacity>
+            )}
+            <OrganizationResultCard key={rawAdviceText} advice={rawAdviceText} disabled={isSavingHistory} onSave={async (uri, assessment) => {
+              setIsSavingHistory(true);
+              try {
+                await saveOrganizationResult(await saveHistoryOnly(), uri, assessment);
+              } finally {
+                setIsSavingHistory(false);
+              }
+            }} />
+          </>
+        )}
+
+        {detectedItems.length > 0 && <TouchableOpacity
           style={[
             styles.importButton,
             { backgroundColor: theme.primary, opacity: saveButtonOpacity },
           ]}
           onPress={handleSaveAdvice}
-          disabled={isLoadingAdvice || !rawAdviceText || isSavingHistory}
+          disabled={isLoadingAdvice || !rawAdviceText || isSavingHistory || imported}
         >
           <Text style={styles.buttonText}>
-            {isSavingHistory ? '匯入中' : '裁切物品並匯入物品管理'}
+            {imported ? '已匯入物品管理' : '裁切物品並匯入物品管理'}
           </Text>
-        </TouchableOpacity>
+        </TouchableOpacity>}
       </ScrollView>
 
       <View

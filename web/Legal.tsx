@@ -7,8 +7,8 @@ import React, { useState, useEffect, type ReactNode } from 'react';
 import policies from '../src/data/legalPolicies.json';
 import * as data from './data.generated';
 import { supabase } from './supabase';
-export function legalNavigate(path: string) {
-  history.pushState({ legal: true }, '', path);
+export function legalNavigate(path: string, requiresReview = false) {
+  history.pushState({ legal: true, requiresReview }, '', path);
   window.dispatchEvent(new Event('sorti:legal-navigation'));
 }
 export function LegalLinks() {
@@ -88,7 +88,7 @@ export function LegalChecks({
             href="/legal/terms"
             onClick={e => {
               e.preventDefault();
-              legalNavigate('/legal/terms');
+              legalNavigate('/legal/terms', true);
             }}
           >
             服務條款
@@ -98,7 +98,7 @@ export function LegalChecks({
             href="/legal/privacy"
             onClick={e => {
               e.preventDefault();
-              legalNavigate('/legal/privacy');
+              legalNavigate('/legal/privacy', true);
             }}
           >
             隱私權政策
@@ -231,7 +231,7 @@ export function LegalRouter({ children }: { children: ReactNode }) {
   );
   const doc = path === '/legal/privacy' ? policies.privacy : policies.terms;
   const kind = path === '/legal/privacy' ? 'privacy' : 'terms';
-  const review = usePolicyReview();
+  const requiresReview = history.state?.requiresReview === true;
   const [readingChecked, setReadingChecked] = useState(false);
   useEffect(() => {
     setReadingChecked(false);
@@ -291,6 +291,7 @@ export function LegalRouter({ children }: { children: ReactNode }) {
                   </p>
                 ),
               )}
+              {requiresReview && <>
               <section
                 ref={bottom}
                 className="policy-review"
@@ -329,6 +330,7 @@ export function LegalRouter({ children }: { children: ReactNode }) {
               >
                 滑到底部 ↓
               </button>
+              </>}
             </>
           )}
         </main>

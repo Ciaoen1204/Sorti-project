@@ -33,6 +33,26 @@ class DailyTasksTests(unittest.TestCase):
                 daily_tasks.generate_daily_task(daily_tasks.taipei_today())
             self.assertEqual(daily_tasks._tasks, {})
 
+    def test_next_day_uses_different_focus_and_languages_keep_their_cache(self):
+        today = date(2026, 12, 2)
+        tomorrow = today + timedelta(days=1)
+        with patch.object(daily_tasks, "taipei_today", return_value=today) as clock, patch.object(
+            daily_tasks, "_get_api_key", return_value="test"
+        ), patch.object(
+            daily_tasks, "_answer_with_model_fallback", return_value="整理桌面。\n整理抽屜。\n整理鞋櫃。"
+        ) as generate:
+            daily_tasks.generate_daily_task(today)
+            daily_tasks.generate_daily_task(today, "en")
+            daily_tasks.generate_daily_task(today)
+            self.assertEqual(generate.call_count, 2)
+            clock.return_value = tomorrow
+            daily_tasks.generate_daily_task(tomorrow)
+            for area in daily_tasks._DAILY_FOCUS[today.toordinal() % len(daily_tasks._DAILY_FOCUS)]:
+                self.assertIn(area, generate.call_args_list[0].args[0])
+                self.assertNotIn(area, generate.call_args.args[0])
+            for area in daily_tasks._DAILY_FOCUS[tomorrow.toordinal() % len(daily_tasks._DAILY_FOCUS)]:
+                self.assertIn(area, generate.call_args.args[0])
+
     def test_task_generated_across_midnight_is_rejected(self):
         day = date(2026, 10, 9)
         with patch.object(daily_tasks, "taipei_today", side_effect=[day, day + timedelta(days=1)]), patch.object(

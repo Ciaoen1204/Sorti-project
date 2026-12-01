@@ -8,6 +8,16 @@ from rag_service import _answer_with_model_fallback, _get_api_key
 _tasks: dict[str, list[str]] = {}
 _lock = Lock()
 
+_DAILY_FOCUS = (
+    ("玄關鞋櫃的一格", "書架的一小段", "浴室洗手台的一角"),
+    ("冰箱門的一層", "床頭櫃的表面", "陽台的園藝用品角落"),
+    ("餐具收納格的一區", "衣櫃掛衣桿的一小段", "客廳遙控器的擺放處"),
+    ("書桌的筆筒旁", "洗衣區的夾子收納處", "廚房的杯子架一角"),
+    ("沙發旁的小桌", "襪子抽屜的一格", "浴室毛巾架的一層"),
+    ("玄關的鑰匙托盤", "廚房的保鮮盒蓋收納格", "工作區的充電線收納處"),
+    ("衣櫃的包包收納格", "餐桌的一角", "客廳的桌遊收納格"),
+)
+
 
 def taipei_today() -> date:
     return datetime.now(timezone(timedelta(hours=8))).date()
@@ -16,12 +26,17 @@ def taipei_today() -> date:
 def generate_daily_task(day: date, language: str = "zh-TW") -> list[str]:
     if day != taipei_today():
         raise ValueError("只能取得今天的任務，不能提前或補做。")
-    key = day.isoformat() + ":" + language
+    day_prefix = day.isoformat() + ":"
+    key = day_prefix + language
     with _lock:
         if key in _tasks:
             return list(_tasks[key])
+        focus = _DAILY_FOCUS[day.toordinal() % len(_DAILY_FOCUS)]
         reply = _answer_with_model_fallback(
-            f"今天是 {key}。請產生三個不同區域的居家收納每日小任務，供使用者三選一。"
+            f"今天是 {day.isoformat()}。請依序為這三個指定位置各設計一項居家收納任務："
+            f"「{focus[0]}」、「{focus[1]}」、「{focus[2]}」。每行須寫出指定位置，供使用者三選一。"
+            "三項任務採用不同的整理動作，依位置選擇具體作法，例如配對、按使用頻率重排、"
+            "集中同類物品或替常用物品定位置。請寫出完成時能一眼看出的成果，避免只說整理整齊。"
             "只輸出三行繁體中文，每行是一個任務，20至60字，最多100字。"
             "不要標題、編號、Markdown、字數統計或其他解說。"
             "每個任務只整理一個明確的小區域，5分鐘內能完成，不需購買物品。"
@@ -36,7 +51,9 @@ def generate_daily_task(day: date, language: str = "zh-TW") -> list[str]:
             raise RuntimeError("三個每日任務生成格式不正確，請重試。")
         if day != taipei_today():
             raise ValueError("日期已更新，請取得今天的任務。")
-        _tasks.clear()
+        for old_key in tuple(_tasks):
+            if not old_key.startswith(day_prefix):
+                del _tasks[old_key]
         _tasks[key] = tasks
         return list(tasks)
 

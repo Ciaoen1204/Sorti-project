@@ -2,6 +2,8 @@ import {test, expect} from '@playwright/test';
 test('welcome opens login and registration without overflow', async ({page}) => {
   await page.goto('/');
   await expect(page.getByRole('heading', {name:'讓生活，回到喜歡的樣子'})).toBeVisible();
+  await expect(page.locator('.welcome-hero .brand strong')).toHaveText('Sorti');
+  await expect(page.getByText('從整理一件物品，開始你的拾序生活', {exact: true})).toBeVisible();
   await expect(page.locator('input[name="email"]')).toHaveCount(0);
   await expect(page.locator('.welcome-hero .brand img')).toHaveCSS('width','200px');
   await page.getByRole('button',{name:'登入',exact:true}).click();

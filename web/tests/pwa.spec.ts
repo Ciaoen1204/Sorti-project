@@ -990,6 +990,14 @@ test('original seven scenario images, choices and personality survive a complete
     name: '上課鐘聲快響了，你剛用完魔法筆，會把它放在哪裡？',
   });
   await expect(firstQuestion).toBeVisible();
+  const previous = page.getByRole('button', { name: '上一頁', exact: true });
+  await previous.click();
+  await page.getByRole('button', { name: '開啟入學試煉' }).click();
+  await page.locator('.choice').nth(1).click();
+  await expect(page.getByAltText('第 2 題情境圖')).toBeVisible();
+  await previous.click();
+  await expect(firstQuestion).toBeVisible();
+  await expect(page.locator('.choice').nth(1)).toHaveAttribute('aria-pressed', 'true');
   for (let index = 1; index <= 7; index++) {
     const image = page.getByAltText(`第 ${index} 題情境圖`);
     await expect(image).toBeVisible();
@@ -1003,6 +1011,10 @@ test('original seven scenario images, choices and personality survive a complete
   await expect(
     page.getByRole('heading', { name: '魔法身分覺醒' }),
   ).toBeVisible();
+  await previous.click();
+  await expect(page.getByAltText('第 7 題情境圖')).toBeVisible();
+  await expect(page.locator('.choice').first()).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.choice').first().click();
   await expect(page.getByRole('heading', { name: '遮醜結界師' })).toBeVisible();
   await expect(page.getByText(/你的魔法專長是/)).toBeVisible();
   await page.getByRole('button', { name: '進入魔法空間' }).click();
@@ -1130,10 +1142,78 @@ test('photo analysis uploads image and displays detection with advice', async ({
   await expect(
     page.getByRole('heading', { name: '收納建議', exact: true }),
   ).toBeVisible();
-  await expect(page.getByText('桌子 · 家具類 · 1 件')).toBeVisible();
+  await expect(page.getByRole('button', { name: '辨識框 1：桌子' })).toBeVisible();
   await expect(page.getByText('先清空桌面，再依用途分類。')).toBeVisible();
   expect(receivedImage).toBeTruthy();
   await expect(page.getByRole('alert')).toHaveCount(0);
+  let submissions = 0;
+  await page.route('**/api/organization-result', route => {
+    const body = route.request().postDataBuffer()!;
+    expect(body.includes(Buffer.from('name="image"'))).toBeTruthy();
+    expect(body.includes(Buffer.from('先清空桌面，再依用途分類。'))).toBeTruthy();
+    if (++submissions === 1) {
+      return route.fulfill({ status: 503, json: { detail: '暫時無法評分，請保留照片並重試。' } });
+    }
+    return route.fulfill({ json: { score: 86, feedback: '桌面保留了可工作的空間。' } });
+  });
+  const result = page.getByRole('region', { name: '整理成果' });
+  const submit = result.getByRole('button', { name: '上傳並評分' });
+  await expect(submit).toBeDisabled();
+  await result.getByLabel('從相簿選擇', { exact: true }).setInputFiles({
+    name: 'after.png',
+    mimeType: 'image/png',
+    buffer: readFileSync('web/public/icons/icon-192.png'),
+  });
+  await submit.click();
+  await expect(result.getByRole('alert')).toContainText('暫時無法評分');
+  await expect(result.getByAltText('待提交的照片預覽')).toBeVisible();
+  await submit.click();
+  await expect(result.getByText('86 / 100')).toBeVisible();
+  await expect(result.getByText('桌面保留了可工作的空間。')).toBeVisible();
+  const image = readFileSync('web/public/icons/icon-192.png');
+  const record = { id: 'saved-analysis', created_at: '2026-10-01T00:00:00Z', items: [] } as Record<string, unknown>;
+  let inserts = 0;
+  let updates = 0;
+  await page.context().route(/\/storage\/v1\/object\//, route => {
+    const path = new URL(route.request().url()).pathname.split('/analysis-photos/')[1];
+    if (route.request().method() === 'GET') return route.fulfill({ body: image, contentType: 'image/png' });
+    if (route.request().url().includes('/sign/')) {
+      return route.fulfill({ json: { signedURL: `/object/sign/analysis-photos/${path}?token=test` } });
+    }
+    return route.fulfill({ json: { Key: path } });
+  });
+  await page.context().route(/\/rest\/v1\/ai_analyses/, route => {
+    const request = route.request();
+    if (request.method() === 'POST') {
+      inserts++;
+      Object.assign(record, request.postDataJSON());
+      return route.fulfill({ json: record });
+    }
+    if (request.method() === 'PATCH') {
+      updates++;
+      expect(new URL(request.url()).searchParams.get('id')).toBe('eq.saved-analysis');
+      Object.assign(record, request.postDataJSON());
+      return route.fulfill({ json: { id: record.id } });
+    }
+    if (new URL(request.url()).searchParams.has('id')) {
+      return route.fulfill({ json: { result_photo_path: record.result_photo_path ?? null } });
+    }
+    return route.fulfill({ json: [record] });
+  });
+  await page.getByRole('button', { name: '儲存建議', exact: true }).click();
+  await expect(page.getByRole('button', { name: '已儲存建議', exact: true })).toBeVisible();
+  await result.getByRole('button', { name: '儲存成果', exact: true }).click();
+  await expect(result.getByRole('button', { name: '成果已儲存', exact: true })).toBeVisible();
+  expect(inserts).toBe(1);
+  expect(updates).toBe(1);
+  expect(record.result_photo_path).toMatch(new RegExp(`^${user.id}/organization-results/`));
+  await page.getByRole('button', { name: '查看整理紀錄', exact: true }).click();
+  await page.reload();
+  await page.locator('details').filter({ hasText: '辨識 1 個物件' }).locator('summary').click();
+  await expect(page.getByAltText('整理前照片')).toBeVisible();
+  await expect(page.getByAltText('整理後照片')).toBeVisible();
+  await expect(page.getByText('86 / 100', { exact: true })).toBeVisible();
+  await expect(page.getByText('桌面保留了可工作的空間。')).toBeVisible();
 });
 test('detected objects save separate crop photos and show them in item management', async ({
   page,
@@ -1364,9 +1444,13 @@ test('photo boxes support manual drawing, naming, moving, resizing and deleting'
     .click();
   await page.getByLabel('物品名稱', { exact: true }).fill('小桌子');
   await expect(page.getByAltText(/裁切預覽/)).toHaveCount(0);
-  await page
-    .getByRole('button', { name: '手動框選新增物品', exact: true })
-    .click();
+  const manualBox = page.getByRole('button', { name: '手動框選物品', exact: true });
+  await expect(page.locator('[data-testid="detection-stage"] + button')).toHaveText('手動框選物品');
+  await manualBox.click();
+  await expect(page.getByRole('status').filter({ hasText: '從照片上物品的一角拖到對角' })).toBeVisible();
+  await page.getByRole('button', { name: '取消框選', exact: true }).click();
+  await expect(page.locator('.detection-box:not(.draft)')).toHaveCount(1);
+  await manualBox.click();
   await page.getByTestId('detection-stage').scrollIntoViewIfNeeded();
   let stage = (await page.getByTestId('detection-stage').boundingBox())!;
   await page.mouse.move(
@@ -1498,14 +1582,15 @@ test('history includes item details and carries them into AI chat', async ({
     location.hash = 'history';
   });
   await page.getByText('書桌整理', { exact: false }).click();
-  await expect(page.getByText('書本 · 書籍 · 2 件')).toBeVisible();
+  await expect(page.getByText(/書本 · 書籍 · 2\s*件/)).toBeVisible();
   await expect(page.getByText('文件盒', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: '整理成果' })).toBeVisible();
   await page.getByRole('button', { name: '針對這些物品詢問 AI' }).click();
   await expect(
     page.getByRole('heading', { name: '這次詢問的物品' }),
   ).toBeVisible();
   await page.getByLabel('你的問題').fill('書本怎麼整理？');
-  await page.getByRole('button', { name: '送出', exact: true }).click();
+  await page.getByRole('button', { name: '送出訊息', exact: true }).click();
   await expect
     .poll(() => context)
     .toEqual([{ name: '書本', category: '書籍', count: 2 }]);
@@ -1672,11 +1757,11 @@ test('space segmentation, cabinet context and preferences reach photo RAG advice
     .last()
     .setInputFiles('dist-pwa/icons/icon-192.png');
   await page.getByRole('button', { name: '開始分析', exact: true }).click();
-  await expect(page.getByAltText('房間可見區域分區示意')).toBeVisible();
+  await expect(page.getByAltText('可框選的辨識照片')).toBeVisible();
   await expect(page.getByText('左側層架：可見兩層')).toBeVisible();
   expect(adviceRequest).toBeUndefined();
   await expect(
-    page.getByRole('button', { name: '手動框選新增物品', exact: true }),
+    page.getByRole('button', { name: '手動框選物品', exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole('button', { name: /模擬圖|分析物品輪廓/ }),
@@ -1742,7 +1827,7 @@ test('space segmentation, cabinet context and preferences reach photo RAG advice
   await page.getByRole('button', { name: '重新產生建議', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('AI 服務連線中斷');
   await expect(page.getByRole('alert')).toContainText('HTTP 502');
-  await expect(page.getByAltText('房間可見區域分區示意')).toBeVisible();
+  await expect(page.getByAltText('可框選的辨識照片')).toBeVisible();
   await expect(page.getByLabel('收納需求與限制（選填）')).toHaveValue(
     '優先使用現有櫃子',
   );
@@ -2017,6 +2102,7 @@ test('archive advice saving works even when no objects were detected', async ({
   await page.getByRole('button', { name: '開始分析', exact: true }).click();
   await page.getByRole('button', { name: '產生建議', exact: true }).click();
   await page.getByRole('button', { name: '儲存建議', exact: true }).click();
+  await page.getByRole('button', { name: '查看整理紀錄', exact: true }).click();
   await expect(
     page.getByRole('heading', { name: '整理紀錄', exact: true }),
   ).toBeVisible();

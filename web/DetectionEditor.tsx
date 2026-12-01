@@ -62,19 +62,7 @@ export default function DetectionEditor({
   return (
     <section className="detection-editor">
       <h3>{tr("照片框選與物品修正")}</h3>
-      <p className="muted">{tr("點選框可修改名稱、分類或刪除；拖曳框移動，拖曳右下角調整大小。漏掉的物品可手動框選。")}</p>
-      <button
-        type="button"
-        disabled={disabled}
-        aria-pressed={drawing}
-        onClick={() => {
-          setDrawing(!drawing);
-          gesture.current = null;
-          setDraft(null);
-        }}
-      >
-        {tr(drawing ? '完成手動框選' : '手動框選新增物品')}
-      </button>
+      <p className="muted">{tr("點選框可修改名稱、分類或刪除；拖曳框移動，拖曳右下角調整大小。")}</p>
       <div
         ref={stage}
         className={`detection-stage ${drawing ? 'drawing' : ''}`}
@@ -208,7 +196,24 @@ export default function DetectionEditor({
           />
         ))}
       </div>
-      {tr(active && selected !== null && (
+      <button
+        type="button"
+        className="button secondary"
+        disabled={disabled}
+        onClick={() => {
+          setDrawing(!drawing);
+          gesture.current = null;
+          setDraft(null);
+        }}
+      >
+        {tr(drawing ? '取消框選' : '手動框選物品')}
+      </button>
+      {drawing && (
+        <p role="status" className="muted">
+          {tr('從照片上物品的一角拖到對角，放開後就能填寫物品資料。')}
+        </p>
+      )}
+      {tr(active && selected !== null && !drawing && (
         <fieldset disabled={disabled} className="detection-fields">
           <legend>{tr("修改物品")}{tr(selected + 1)}</legend>
           <label>{tr("物品名稱")}<input
